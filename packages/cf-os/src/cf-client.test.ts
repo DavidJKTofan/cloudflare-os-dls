@@ -376,6 +376,12 @@ test("reads R2's wrapped bucket list", async () => {
   assert.deepEqual(await listR2Buckets({ accountId: FAKE_ACCOUNT, spawn }), ["a", "b"]);
 });
 
+test("lists the R2 bucket in the jurisdiction used by the Worker binding", async () => {
+  const { spawn, calls } = fakeCf({ "r2 buckets list": { buckets: [{ name: "blueprints" }] } });
+  assert.deepEqual(await cfClient({ spawn }).listR2Buckets(FAKE_ACCOUNT, "eu"), ["blueprints"]);
+  assert.equal(flag(calls[0].args, "--cf-r2-jurisdiction"), "eu");
+});
+
 test("pages R2 by name, since cf prints no cursor", async () => {
   // Unpaged, the API returns 20; a bucket past the first page would read as missing.
   const all = Array.from({ length: 2500 }, (_, i) => ({ name: `bucket-${String(i).padStart(4, "0")}` }));

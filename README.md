@@ -19,15 +19,37 @@
 > [!IMPORTANT]
 > Cloudflare OS is early-access software. Pin upstream releases, review changes, and verify the trust boundary before every production upgrade.
 
+### Disclaimer
+
+THIS SOFTWARE IS PROVIDED BY CLOUDFLARE "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES,
+INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL CLOUDFLARE BE LIABLE FOR ANY DIRECT,
+INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR
+BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT,
+STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE
+USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+## Before you deploy: EU data localization
+
+This fork targets EU processing for incoming web requests and EU storage for blueprint files and KV data. The [Data Localization Suite](https://developers.cloudflare.com/data-localization/) does not give the whole workspace a single region.
+
+- **Incoming requests:** Protect the router’s proxied custom hostname with Access and configure [Regional Services](https://developers.cloudflare.com/data-localization/how-to/workers/) for the EU on that hostname. Keep `workers.dev` and preview URLs disabled. If TLS private keys must also stay in-region, configure [Geo Key Manager](https://developers.cloudflare.com/ssl/edge-certificates/geokey-manager/setup/) with an eligible certificate.
+- **KV and R2 storage:** Create the blueprint, avatar, and Context [KV namespaces](https://developers.cloudflare.com/kv/reference/data-location/) with jurisdiction `eu` and put their IDs in `deployment.jsonc`. Create the [R2 bucket](https://developers.cloudflare.com/r2/reference/data-location/#using-jurisdictions-from-workers) with jurisdiction `eu`, then set both `resources.blueprintContentBucket` and `resources.blueprintContentJurisdiction`. A location hint is not a restriction; KV’s jurisdiction covers durable storage, not cached copies.
+- **Workspace data:** Chat and workspace state use [Durable Objects](https://developers.cloudflare.com/durable-objects/reference/data-location/). EU residency for that data requires creating workspace IDs in an EU jurisdiction. The stock Workshop does not do this.
+- **Logs:** Configure the account’s [Customer Metadata Boundary](https://developers.cloudflare.com/data-localization/metadata-boundary/) for EU storage of covered logs. For this setup, use an AI Gateway with stored logs and caching off. Check Workers logs, [Logpush](https://developers.cloudflare.com/ai-gateway/observability/logging/logpush/), and OpenTelemetry destinations separately.
+- **AI and connected services:** The router’s region does not guarantee where private Workers, Browser Run, or external services run. Regional Services cannot restrict shared [Workers AI inference](https://developers.cloudflare.com/data-localization/compatibility/#developer-platform) to the EU. Check each service before sending it data that must stay in-region.
+
 ## Quick start
 
-With [Node.js 24.19 or newer](https://nodejs.org/) and [pnpm 11.17](https://pnpm.io/installation) installed:
+From a clone of **this fork**, install [Node.js 24.19 or newer](https://nodejs.org/) and [pnpm 11.17](https://pnpm.io/installation), then run:
 
 ```sh
-npx cf-os init my-os
+git submodule update --init --recursive
+pnpm install
 ```
 
-It clones this starter, installs it, offers to create a private GitHub repository and push there, then configures sign-in, Workers and AI Gateway, writes `deployment.jsonc`, and offers to deploy. [Deploy](#deploy) covers each step and the manual route, and [Customization](#customization) what to change afterwards. Everything else on this page is optional reading.
+Set your own account, hostname, Access settings, and storage bindings in [`deployment.jsonc`](deployment.jsonc). Run `pnpm cf-os check` while signed in and confirm the dry-run shows the intended KV IDs and an EU R2 binding before [deploying](#3-validate-and-deploy).
 
 ## Overview
 
@@ -49,7 +71,7 @@ This repository adds deployment controls around a pinned [Cloudflare OS](https:/
 
 The deployment is up to seven Workers, plus any optional Gatekeepers you choose and, with Google, upstream's PDF renderer. A **router** owns the public route and serves the frontend, proxying `/api` to the Workshop backend and `/gatekeeper/<name>` to whichever Gatekeeper the binding name matches; the Workshop, the Context, Scheduler, Web Search and custom Gatekeepers, and the Error Reporter sit behind it with no route of their own, reachable only over service bindings.
 
-The deploy command derives temporary Wrangler files from upstream base configs, builds the frontend in Cloudflare Access mode, deploys the private Error Reporter, the Gatekeepers and the Workshop before the router that binds them, and removes generated files even on failure. Secrets never enter tracked configuration.
+The deploy command derives temporary Wrangler files from upstream base configs, builds the frontend in Cloudflare Access mode, deploys the enabled private services before the router that binds them, and removes generated files even on failure. Secrets never enter tracked configuration.
 
 ### If you only want branding
 
@@ -63,13 +85,7 @@ Anything past that needs your own code or settings, which is what this repositor
 
 ### 1. Prepare the workspace
 
-Install [Node.js 24.19 or newer](https://nodejs.org/) (the `cf-os` CLI is TypeScript run directly by `node`) and [pnpm 11.17](https://pnpm.io/installation), then create the project:
-
-```sh
-npx cf-os init my-os
-```
-
-It clones this starter and its submodule, installs, offers to create a private GitHub repository for it, and starts `pnpm cf-os init` (step 2). To clone by hand instead, run `git clone --recurse-submodules https://github.com/cloudflare/cloudflare-os-starter my-os`, then `pnpm install` and `pnpm cf-os init` inside `my-os`. A fork of this public repository has to stay public; for a private one, push the clone to an empty private repository instead. Either way, `deployment.jsonc` belongs in your repository, and `npx cf-os@latest update` brings in starter updates.
+Follow the [quick start](#quick-start) to prepare this checkout. `npx cf-os init my-os` scaffolds the upstream starter; it does not include this fork’s jurisdiction-aware R2 binding.
 
 `pnpm install` installs the submodule's own workspace too, from a `postinstall` hook. If you install with `--ignore-scripts`, run `pnpm cf-os install` afterwards; `pnpm cf-os check` says so if you forget.
 
@@ -101,13 +117,13 @@ pnpm cf-os deploy
 
 `check` confirms the account has what `deployment.jsonc` names, then builds everything and dry-runs every deploy; `deploy` does the same and deploys for real, without asking for confirmation. Both also read each Worker they would deploy over, and refuse when its Durable Object storage has been migrated past the pinned Cloudflare OS: older code over newer storage cannot be undone. That read goes through `cf`, so `deploy` refuses without its sign-in (`pnpm exec cf auth login`) or a `CLOUDFLARE_API_TOKEN`, where `check` only says the check was skipped.
 
-With resource values left as `null`, Wrangler creates the three KV namespaces and R2 bucket automatically and reconnects them on later deploys. Set explicit IDs or a bucket name when the deployment must reuse existing resources.
+With resource values left as `null`, Wrangler provisions storage automatically. For the EU setup, use the explicitly created namespaces, bucket name, and bucket jurisdiction described [above](#before-you-deploy-eu-data-localization).
 
 A Workers AI model catalog is enabled by default and needs no API token: the Workshop reaches AI Gateway over its `WORKERS_AI` binding, which is pre-authenticated inside your account. See [AI models](docs/customization.md#ai-models) to add providers, change the gateway, or turn the catalog off.
 
 Git-backed Context collections are disabled by default. Accounts with Artifacts access can enable them in `context.artifacts`; see [Context Artifacts](docs/customization.md#context-artifacts).
 
-Backend error reporting is enabled without a vendor account. Explicit upstream issue events become structured logs in the private Error Reporter Worker; see [Observability and error reporting](docs/observability.md).
+Backend error reporting is disabled in this fork's EU configuration. If enabled, explicit upstream issue events become structured logs in the private Error Reporter Worker; see [Observability and error reporting](docs/observability.md).
 
 ### 4. Verify the deployment
 
@@ -115,11 +131,11 @@ Backend error reporting is enabled without a vendor account. Explicit upstream i
 - From a terminal, `pnpm cf-os api whoami` calls the deployment's API as your Access identity (after `cloudflared access login <origin>`), the same way a coding agent can drive it; on a deployment it is for administrators only: see [`cf-os api`](packages/cf-os/README.md#driving-an-instance-cf-os-api).
 - Open `/admin`, confirm the email is an administrator, and set Context, Scheduler, Web Search and Custom Gatekeepers to disabled, optional, or enabled.
 - If Context Artifacts is enabled, create a Git-backed collection and confirm its repository can be populated and refreshed.
-- Enable the Custom Gatekeeper, ask for deployment information, and confirm its read appears as an observation.
-- Open the Error Reporter Worker's [Workers Logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/) and verify its structured `error_report` query surface.
+- If the Custom Gatekeeper is enabled, ask for deployment information and confirm its read appears as an observation.
+- If the Error Reporter and Workers Logs are enabled, verify that `error_report` events appear in its [Workers Logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/).
 - Ask an agent to schedule something a few minutes out, and confirm it runs — that exercises the Scheduler Gatekeeper end to end.
-- Ask an agent to search the web for something recent, and confirm it returns results. That exercises the Web Search Gatekeeper and the AI Gateway it searches through: `aiGateway.name` when it is in this account, otherwise the account's `default` gateway. Searches need AI Gateway credits or a Ceramic key on that gateway, not just the free Workers AI allowance: see [Workers and routing](docs/customization.md#workers-and-routing).
-- Review logs for the router, Workshop, Context, Scheduler, Web Search, custom Gatekeeper, and Error Reporter Workers.
+- If Web Search is enabled, ask an agent to search for something recent. Searches use `aiGateway.name` when it is in this account, otherwise the account's `default` gateway, and need AI Gateway credits or a Ceramic key. See [Workers and routing](docs/customization.md#workers-and-routing).
+- For Workers with logging enabled, verify that logs reach the intended destination.
 
 ## Customization
 

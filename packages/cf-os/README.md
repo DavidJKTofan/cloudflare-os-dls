@@ -19,6 +19,8 @@ Inside the starter it is the `packages/cf-os` workspace package, and `pnpm cf-os
 
 ## Commands
 
+For a jurisdictional blueprint bucket, `check` and `deploy` use `resources.blueprintContentJurisdiction` for both the account lookup and the Workshop binding. See [storage configuration](../../docs/customization.md).
+
 | Command | What it does | Account |
 | --- | --- | --- |
 | `init [<dir>]` | Outside a project: clones the starter into `<dir>` (`origin` renamed to `starter`), installs, offers to create a private GitHub repository with `gh` and push to it (running `gh auth login` first if needed), then configures it. Inside one: offers the `cf` sign-in, configures it as a new deployment or as the takeover of a hosted instance, and, once nothing is left as a placeholder, offers the Wrangler sign-in and to deploy. It asks which Gatekeepers to deploy beside Context, Scheduler and Web Search, preselecting those a taken-over instance runs, and, once you choose to deploy, each new OAuth one's credentials, which the deploy sets. Until the file is written, Esc goes back a question. `--take-over <instance>` is the takeover without the two questions that lead to it, with `--router`, `--backend`, `--release` and `--commit` for what the hosted deploy flow knows of the instance; outside a project it creates one first and hands every flag on. A takeover needs the `cf` sign-in, and moves the project's Cloudflare OS pin forward to the release the instance runs, confirmed first, before it writes anything: see [Taking over a hosted instance](#taking-over-a-hosted-instance). `--template`, `--ref` and `--out` | Reads; creates the Access application and a One-time PIN provider, sets Gatekeeper secrets, and deploys, only if you choose to |

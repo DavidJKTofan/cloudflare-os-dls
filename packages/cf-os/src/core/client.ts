@@ -196,7 +196,7 @@ export interface CloudflareClient {
   workersDevSubdomain(accountId: string): Promise<string | null>;
   listKvNamespaces(accountId: string): Promise<CfKvNamespace[]>;
   /** Bucket names. */
-  listR2Buckets(accountId: string): Promise<string[]>;
+  listR2Buckets(accountId: string, jurisdiction?: string): Promise<string[]>;
   listAiGateways(accountId: string): Promise<CfAiGateway[]>;
   /** The account's active zones. */
   listZones(accountId: string): Promise<CfZone[]>;

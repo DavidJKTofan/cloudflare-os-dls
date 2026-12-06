@@ -238,10 +238,11 @@ const R2_PER_PAGE = 1000;
  * no cursor, so this pages by name instead: buckets come back in lexicographic order, and
  * `--start-after` the last one fetches the next page. Unpaged, the API returns 20.
  */
-export async function listR2Buckets(options: CfOptions): Promise<string[]> {
+export async function listR2Buckets(options: CfOptions, jurisdiction?: string): Promise<string[]> {
   const names: string[] = [];
   for (;;) {
     const args = ["r2", "buckets", "list", "--per-page", String(R2_PER_PAGE)];
+    if (jurisdiction) args.push("--cf-r2-jurisdiction", jurisdiction);
     if (names.length) args.push("--start-after", names.at(-1)!);
     const batch = ((await cfJson<{ buckets?: { name: string }[] }>(args, options)).buckets ?? [])
       .map((bucket) => bucket.name);
@@ -449,8 +450,8 @@ export function cfClient(
     async listKvNamespaces(accountId) {
       return cfList<CfKvNamespace>(["kv", "namespaces", "list"], on(accountId));
     },
-    async listR2Buckets(accountId) {
-      return listR2Buckets(on(accountId));
+    async listR2Buckets(accountId, jurisdiction) {
+      return listR2Buckets(on(accountId), jurisdiction);
     },
     async listAiGateways(accountId) {
       return cfList<CfAiGateway>(["ai-gateway", "gateways", "list"], on(accountId));

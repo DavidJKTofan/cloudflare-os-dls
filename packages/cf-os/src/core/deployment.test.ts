@@ -629,6 +629,16 @@ test("defaults Context Artifacts to disabled when configuration is omitted", asy
   assert.equal(generated.context.artifacts, undefined);
 });
 
+test("uses the named blueprint bucket's jurisdiction and refuses an unnamed restricted bucket", async () => {
+  const config = variant(c => { c.resources.blueprintContentJurisdiction = "eu"; });
+  const generated = generateConfigs(config, await baseConfigs(), catalog);
+  assert.deepEqual(generated.workshop.r2_buckets, [{
+    binding: "BLUEPRINT_CONTENT", bucket_name: config.resources.blueprintContentBucket, jurisdiction: "eu",
+  }]);
+  config.resources.blueprintContentBucket = null;
+  assert.throws(() => validateConfig(config), /requires a named blueprintContentBucket/);
+});
+
 test("generates binding-only storage for automatic provisioning", async () => {
   const config = variant((c) => {
     c.context.kvNamespaceId = null;

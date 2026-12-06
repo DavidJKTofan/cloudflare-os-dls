@@ -304,6 +304,12 @@ export function validateConfig(config: DeploymentConfig): DeploymentConfig {
     }
   }
 
+  const bucketJurisdiction = config.resources.blueprintContentJurisdiction;
+  if (bucketJurisdiction !== undefined &&
+      (!config.resources.blueprintContentBucket || !["eu", "us", "fedramp"].includes(bucketJurisdiction))) {
+    throw new Error("blueprintContentJurisdiction requires a named blueprintContentBucket and must be eu, us or fedramp.");
+  }
+
   let activeConfig: DeploymentConfig = config.aiGateway.enabled
     ? config
     : { ...config, aiGateway: { enabled: false } };
@@ -834,8 +840,11 @@ export function generateConfigs(
       ? { id: config.resources.avatarsKvNamespaceId } : {}) },
   ];
   workshop.r2_buckets = [
-    { binding: "BLUEPRINT_CONTENT", ...(config.resources.blueprintContentBucket
-      ? { bucket_name: config.resources.blueprintContentBucket } : {}) },
+    {
+      binding: "BLUEPRINT_CONTENT",
+      ...(config.resources.blueprintContentBucket && { bucket_name: config.resources.blueprintContentBucket }),
+      ...(config.resources.blueprintContentJurisdiction && { jurisdiction: config.resources.blueprintContentJurisdiction }),
+    },
   ];
   // The router serves the frontend, and it is the only Worker with a public route.
   delete workshop.assets;

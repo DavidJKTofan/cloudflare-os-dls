@@ -115,7 +115,9 @@ function startReads(client: CloudflareClient, config: DeploymentConfig): Account
     accessApps: started(client.listAccessApps(config.accountId)),
     // Only explicit IDs: null asks wrangler to provision, which needs nothing to exist yet.
     ...(kvPaths(config).some(([, id]) => id) ? { kvNamespaces: started(client.listKvNamespaces(config.accountId)) } : {}),
-    ...(config.resources.blueprintContentBucket ? { buckets: started(client.listR2Buckets(config.accountId)) } : {}),
+    ...(config.resources.blueprintContentBucket ? {
+      buckets: started(client.listR2Buckets(config.accountId, config.resources.blueprintContentJurisdiction)),
+    } : {}),
     ...(gatewayToFind(config) ? { gateways: started(client.listAiGateways(config.accountId)) } : {}),
   };
 }

@@ -151,6 +151,8 @@ Wrangler supports [automatic provisioning](https://developers.cloudflare.com/wor
 
 Wrangler creates resources with the Worker name as a prefix and reconnects them on future deploys. To adopt existing data, replace the relevant `null` with a [KV namespace ID](https://developers.cloudflare.com/kv/reference/kv-commands/#kv-namespace) or [R2 bucket name](https://developers.cloudflare.com/r2/reference/wrangler-commands/#r2-bucket).
 
+For a jurisdictional R2 bucket, set `resources.blueprintContentJurisdiction` (`eu`, `us`, or `fedramp`) alongside `blueprintContentBucket`. The account check and the Worker binding both use that jurisdiction. For KV, create each namespace with its required jurisdiction and bind its ID; the ID alone does not establish the restriction.
+
 `context.sharingDomain` is not storage but a data-isolation boundary: Context collections are visible only within it. `null` scopes them to the deployment's public origin, which is what the hosted deploy does. Changing the boundary hides existing collections even with the right KV bound, so pin it to a literal string when a hostname change must not move it:
 
 ```jsonc

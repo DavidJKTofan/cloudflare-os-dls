@@ -153,6 +153,8 @@ export interface DeploymentConfig {
     blueprintsKvNamespaceId: string | null;
     avatarsKvNamespaceId: string | null;
     blueprintContentBucket: string | null;
+    /** Jurisdiction selected when creating the named R2 bucket. Omit for a default bucket. */
+    blueprintContentJurisdiction?: "eu" | "us" | "fedramp";
   };
   observability: DeploymentObservabilityConfig;
   /**
@@ -265,7 +267,7 @@ export type ProdWranglerConfig =
     /** KV bindings. `id` absent requests Wrangler automatic provisioning. */
     kv_namespaces?: (BindingDecl & { id?: string })[];
     /** R2 bindings. `bucket_name` absent requests Wrangler automatic provisioning. */
-    r2_buckets?: (BindingDecl & { bucket_name?: string })[];
+    r2_buckets?: (BindingDecl & { bucket_name?: string; jurisdiction?: string })[];
     /** The deployment's account, pinned so a stray `CLOUDFLARE_ACCOUNT_ID` cannot redirect it. */
     account_id?: string;
     /** Whether the Worker answers on the account's workers.dev subdomain. */
