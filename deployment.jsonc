@@ -122,6 +122,9 @@
   // null values use Wrangler automatic provisioning. Set IDs/names to reuse owned resources.
   // https://developers.cloudflare.com/workers/wrangler/configuration/#automatic-provisioning
   "resources": {
+    // Applies to Workshop, Context Library and Scheduler root Durable Objects.
+    // Changing this on an existing instance changes the identity of named objects.
+    "durableObjectJurisdiction": "eu",
     "blueprintsKvNamespaceId": "0b103de90a4949fa91b2a9691523d7dc",
     "avatarsKvNamespaceId": "f5c39d0d188e45d2b8337593602351bc",
     "blueprintContentBucket": "cfos-eu-lab-blueprint-content",

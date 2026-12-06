@@ -150,6 +150,8 @@ export interface DeploymentConfig {
   errorReporting: { enabled: boolean; environment?: string; release?: string | null };
   /** Workshop KV/R2. `null` requests Wrangler automatic provisioning. */
   resources: {
+    /** Create and resolve this fork's supported root Durable Objects in the EU subnamespace. */
+    durableObjectJurisdiction?: "eu";
     blueprintsKvNamespaceId: string | null;
     avatarsKvNamespaceId: string | null;
     blueprintContentBucket: string | null;

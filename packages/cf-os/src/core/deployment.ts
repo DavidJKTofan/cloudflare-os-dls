@@ -305,6 +305,9 @@ export function validateConfig(config: DeploymentConfig): DeploymentConfig {
   }
 
   const bucketJurisdiction = config.resources.blueprintContentJurisdiction;
+  if (config.resources.durableObjectJurisdiction !== undefined && config.resources.durableObjectJurisdiction !== "eu") {
+    throw new Error("resources.durableObjectJurisdiction must be eu or omitted.");
+  }
   if (bucketJurisdiction !== undefined &&
       (!config.resources.blueprintContentBucket || !["eu", "us", "fedramp"].includes(bucketJurisdiction))) {
     throw new Error("blueprintContentJurisdiction requires a named blueprintContentBucket and must be eu, us or fedramp.");
@@ -721,6 +724,15 @@ export function generateConfigs(
   const workshop = structuredClone(bases.workshop);
   const context = structuredClone(bases.context);
   const scheduler = structuredClone(bases.scheduler);
+  if (config.resources.durableObjectJurisdiction === "eu") {
+    for (const worker of [workshop, context, scheduler]) {
+      if (!worker.main?.startsWith(".wrangler/validate/src/") || !worker.build?.command || worker.build.cwd) {
+        throw new Error("EU object routing requires the reviewed capnweb-validate Worker build.");
+      }
+      worker.build.command += " && node ../../../scripts/prepare-eu-objects.mjs";
+      worker.main = worker.main.replace(".wrangler/validate/src/", ".wrangler/eu-objects/src/");
+    }
+  }
   const websearch = structuredClone(bases.websearch);
   const customGatekeeper = customGatekeeperEnabled(config)
     ? structuredClone(bases.customGatekeeper)

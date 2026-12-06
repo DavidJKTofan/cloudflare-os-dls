@@ -1,0 +1,45 @@
+--- a/src/schedule-driver.ts
++++ b/src/schedule-driver.ts
+@@ -1,2 +1,3 @@
++import { requireEuObject } from "./require-eu-object.js";
+ import { DurableObject } from "cloudflare:workers";
+ import type { RpcStub, RpcTarget } from "cloudflare:workers";
+@@ -81,4 +82,9 @@
+ 
+ export class ScheduleDriver extends DurableObject {
++  constructor(ctx: DurableObjectState, env: unknown) {
++    requireEuObject(ctx);
++    super(ctx, env);
++  }
++
+   async enable(
+     activation: ScheduleActivation,
+@@ -236,4 +242,5 @@
+ 
+   async alarm(): Promise<void> {
++    requireEuObject(this.ctx);
+     await obsContext.with({ accountId: this.ctx.id.toString(), operation: "alarm" }, async () => {
+       const startedAt = Date.now();
+--- a/src/scheduler.ts
++++ b/src/scheduler.ts
+@@ -341,5 +341,5 @@
+ 
+   #driver(): DurableObjectStub<ScheduleDriver> {
+-    return this.ctx.exports.ScheduleDriver.getByName(this.ctx.props.accountId);
++    return this.ctx.exports.ScheduleDriver.jurisdiction("eu").getByName(this.ctx.props.accountId);
+   }
+ }
+@@ -385,5 +385,5 @@
+       approvalQueue: approvalQueue.dup(),
+       controllerFactory: (props) => this.ctx.exports.ScheduleHookController({ props }),
+-      driver: this.ctx.exports.ScheduleDriver.getByName(this.ctx.props.accountId),
++      driver: this.ctx.exports.ScheduleDriver.jurisdiction("eu").getByName(this.ctx.props.accountId),
+     });
+   }
+@@ -519,5 +519,5 @@
+ 
+   #driver(): DurableObjectStub<ScheduleDriver> {
+-    return this.ctx.exports.ScheduleDriver.getByName(this.ctx.props.accountId);
++    return this.ctx.exports.ScheduleDriver.jurisdiction("eu").getByName(this.ctx.props.accountId);
+   }
+ }

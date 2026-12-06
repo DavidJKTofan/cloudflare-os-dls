@@ -1,0 +1,91 @@
+--- a/src/context-collection.ts
++++ b/src/context-collection.ts
+@@ -1,2 +1,3 @@
++import { requireEuObject } from "./require-eu-object.js";
+ // One collection's metadata, documents, and access grants. Metadata changes of a public collection
+ // update the domain registry; grant changes update the grantee's library.
+@@ -220,4 +221,5 @@
+ 
+   constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
++    requireEuObject(ctx);
+     super(ctx, env);
+     this.storage = makeContextCollectionStorage(ctx.storage);
+@@ -231,10 +233,10 @@
+   // An account's UserLibraryDurableObject, within this collection's domain.
+   #library(accountId: string) {
+-    let ns = this.ctx.exports.UserLibraryDurableObject;
++    let ns = this.ctx.exports.UserLibraryDurableObject.jurisdiction("eu");
+     return ns.get(ns.idFromName(domainName(this.#domain(), accountId)));
+   }
+ 
+   #registry() {
+-    let ns = this.ctx.exports.LibraryRegistryDurableObject;
++    let ns = this.ctx.exports.LibraryRegistryDurableObject.jurisdiction("eu");
+     return ns.getByName(this.#domain());
+   }
+@@ -592,4 +594,5 @@
+   /** Resumes credential cleanup and memberless deletion, including interrupted grant changes. */
+   async alarm(): Promise<void> {
++    requireEuObject(this.ctx);
+     await this.#serializeAccessChange(async () => {
+       if (this.storage.deletionPending.get()) await this.#deleteSelf();
+--- a/src/library-gatekeeper.ts
++++ b/src/library-gatekeeper.ts
+@@ -215,7 +215,7 @@
+     extends WorkerEntrypoint<Cloudflare.Env, ContextAccountProps>
+     implements GatekeeperUser {
+-  #collections() { return this.ctx.exports.ContextCollectionDurableObject; }
+-  #userLibraries() { return this.ctx.exports.UserLibraryDurableObject; }
+-  #registries() { return this.ctx.exports.LibraryRegistryDurableObject; }
++  #collections() { return this.ctx.exports.ContextCollectionDurableObject.jurisdiction("eu"); }
++  #userLibraries() { return this.ctx.exports.UserLibraryDurableObject.jurisdiction("eu"); }
++  #registries() { return this.ctx.exports.LibraryRegistryDurableObject.jurisdiction("eu"); }
+ 
+   async describe(): Promise<AccountDescription> {
+@@ -301,5 +301,5 @@
+   async hasCollectionsAccess(sharingDomain: string, collectionIds: string[]): Promise<boolean[]> {
+     if (sharingDomain !== this.ctx.props.sharingDomain) return collectionIds.map(() => false);
+-    let collections = this.ctx.exports.ContextCollectionDurableObject;
++    let collections = this.ctx.exports.ContextCollectionDurableObject.jurisdiction("eu");
+     return Promise.all(collectionIds.map(async collectionId => canReadCollection(
+       await collections.get(collections.idFromName(domainName(sharingDomain, collectionId)))
+@@ -317,6 +317,6 @@
+     extends DurableObject<Cloudflare.Env, ContextAccountProps>
+     implements Gatekeeper<LibraryReadSession> {
+-  #collections() { return this.ctx.exports.ContextCollectionDurableObject; }
+-  #userLibraries() { return this.ctx.exports.UserLibraryDurableObject; }
++  #collections() { return this.ctx.exports.ContextCollectionDurableObject.jurisdiction("eu"); }
++  #userLibraries() { return this.ctx.exports.UserLibraryDurableObject.jurisdiction("eu"); }
+   // One strategy over the same storage object for the DO's lifetime: the kit coordinates in-flight
+   // reads in memory keyed on it.
+--- a/src/registry-do.ts
++++ b/src/registry-do.ts
+@@ -1,2 +1,3 @@
++import { requireEuObject } from "./require-eu-object.js";
+ // Per-domain registry of public collections. It serializes writes to the KV snapshot read by user
+ // sessions when building their enabled collection set.
+@@ -22,4 +23,5 @@
+ 
+   constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
++    requireEuObject(ctx);
+     super(ctx, env);
+     this.storage = makeRegistryStorage(ctx.storage);
+--- a/src/user-library.ts
++++ b/src/user-library.ts
+@@ -1,2 +1,3 @@
++import { requireEuObject } from "./require-eu-object.js";
+ // Per-account library: the collections this account created, those shared with it, and (from the
+ // domain registry/KV) every public one. Index entries are discovery only; each listing asks the
+@@ -44,4 +45,5 @@
+ 
+   constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
++    requireEuObject(ctx);
+     super(ctx, env);
+     this.storage = makeUserLibraryStorage(ctx.storage);
+@@ -152,5 +154,5 @@
+   async #privateEntry(
+       domain: string, accountId: string, id: string): Promise<EnabledCollectionInfo | null> {
+-    let collections = this.ctx.exports.ContextCollectionDurableObject;
++    let collections = this.ctx.exports.ContextCollectionDurableObject.jurisdiction("eu");
+     let entry;
+     try {

@@ -1,0 +1,357 @@
+--- a/src/admin-audit.ts
++++ b/src/admin-audit.ts
+@@ -1,2 +1,3 @@
++import { requireEuObject } from "./require-eu-object.js";
+ import {
+   MAX_ADMIN_AUDIT_ARG_LENGTH,
+@@ -80,4 +81,5 @@
+ export class AdminAuditDurableObject extends DurableObject<Cloudflare.Env> {
+   constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
++    requireEuObject(ctx);
+     super(ctx, env);
+     let sql = ctx.storage.sql;
+--- a/src/admin-settings.ts
++++ b/src/admin-settings.ts
+@@ -1,2 +1,3 @@
++import { requireEuObject } from "./require-eu-object.js";
+ import * as __cw from "capnweb-validate/internal/core";
+ let __capnweb_validate_AdminApiImpl_server_shape_28;
+@@ -191,9 +192,10 @@
+ 
+   constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
++    requireEuObject(ctx);
+     super(ctx, env);
+ 
+     this.storage = makeAdminSettingsStorage(ctx.storage);
+-    this.users = this.ctx.exports.UserDurableObject;
+-    this.audits = this.ctx.exports.AdminAuditDurableObject;
++    this.users = this.ctx.exports.UserDurableObject.jurisdiction("eu");
++    this.audits = this.ctx.exports.AdminAuditDurableObject.jurisdiction("eu");
+     this.vendors = buildGatekeeperVendorMap(env);
+   }
+@@ -1393,9 +1395,9 @@
+               private via: AdminVia) {
+     super();
+-    this.admin = ctx.exports.AdminSettings.getByName("");
+-    this.directories = ctx.exports.UserDirectoryDurableObject;
+-    this.audits = ctx.exports.AdminAuditDurableObject;
+-    this.overseers = ctx.exports.OverseerDurableObject;
+-    this.users = ctx.exports.UserDurableObject;
++    this.admin = ctx.exports.AdminSettings.jurisdiction("eu").getByName("");
++    this.directories = ctx.exports.UserDirectoryDurableObject.jurisdiction("eu");
++    this.audits = ctx.exports.AdminAuditDurableObject.jurisdiction("eu");
++    this.overseers = ctx.exports.OverseerDurableObject.jurisdiction("eu");
++    this.users = ctx.exports.UserDurableObject.jurisdiction("eu");
+   }
+ 
+--- a/src/auth/login-flow.ts
++++ b/src/auth/login-flow.ts
+@@ -1,2 +1,3 @@
++import { requireEuObject } from "../require-eu-object.js";
+ // Sign-in via authentication gatekeepers.
+ //
+@@ -86,4 +87,9 @@
+  */
+ export class PendingLogin extends DurableObject<Cloudflare.Env> {
++  constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
++    requireEuObject(ctx);
++    super(ctx, env);
++  }
++
+   /** Called by PublicApi.startGatekeeperLogin before the gatekeeper flow starts. */
+   async begin(): Promise<void> {
+@@ -171,4 +177,5 @@
+ 
+   async alarm(): Promise<void> {
++    requireEuObject(this.ctx);
+     this.ctx.storage.kv.delete(RESULT_KEY);
+   }
+@@ -181,6 +188,6 @@
+     implements GatekeeperConnectCallback {
+   #pending() {
+-    const id = this.ctx.exports.PendingLogin.idFromString(this.ctx.props.pendingId);
+-    return this.ctx.exports.PendingLogin.get(id);
++    const id = this.ctx.exports.PendingLogin.jurisdiction("eu").idFromString(this.ctx.props.pendingId);
++    return this.ctx.exports.PendingLogin.jurisdiction("eu").get(id);
+   }
+ 
+@@ -215,6 +222,6 @@
+         return;
+       }
+-      const userStub = this.ctx.exports.UserDurableObject.get(
+-          this.ctx.exports.UserDurableObject.idFromName(email));
++      const userStub = this.ctx.exports.UserDurableObject.jurisdiction("eu").get(
++          this.ctx.exports.UserDurableObject.jurisdiction("eu").idFromName(email));
+       // Closed signups block first-time account creation here too (not just password signup); an
+       // existing user signing in is unaffected.
+@@ -258,6 +265,6 @@
+     const link = await this.#pending().getLink();
+     if (!link) return null;
+-    const id = this.ctx.exports.UserDurableObject.idFromString(link.userId);
+-    return { user: this.ctx.exports.UserDurableObject.get(id), accountId: link.accountId };
++    const id = this.ctx.exports.UserDurableObject.jurisdiction("eu").idFromString(link.userId);
++    return { user: this.ctx.exports.UserDurableObject.jurisdiction("eu").get(id), accountId: link.accountId };
+   }
+ 
+--- a/src/external-message-gateway.ts
++++ b/src/external-message-gateway.ts
+@@ -35,5 +35,5 @@
+     // We prefix that key with the binding-owned source before using it as the DO name,
+     // preventing collisions with other gateways and web-created Gadget IDs.
+-    let overseer = this.ctx.exports.OverseerDurableObject.getByName(externalKeys.gadget);
++    let overseer = this.ctx.exports.OverseerDurableObject.jurisdiction("eu").getByName(externalKeys.gadget);
+ 
+     return await overseer.receiveExternalMessage({
+--- a/src/overseer.ts
++++ b/src/overseer.ts
+@@ -1,2 +1,3 @@
++import { requireEuObject } from "./require-eu-object.js";
+ import * as __cw from "capnweb-validate/internal/core";
+ let __capnweb_validate_OverseerClientInterface_server_shape_8;
+@@ -2271,7 +2272,7 @@
+       pull: (gatekeeperId, oids, hints) => this.#pullGitObjects(gatekeeperId, oids, hints),
+     });
+-    this.users = this.ctx.exports.UserDurableObject;
+-    this.adminAudits = this.ctx.exports.AdminAuditDurableObject;
+-    this.directories = this.ctx.exports.UserDirectoryDurableObject;
++    this.users = this.ctx.exports.UserDurableObject.jurisdiction("eu");
++    this.adminAudits = this.ctx.exports.AdminAuditDurableObject.jurisdiction("eu");
++    this.directories = this.ctx.exports.UserDirectoryDurableObject.jurisdiction("eu");
+     this.ownerId = this.storage.deleting.get() ? undefined : this.storage.ownerId.get();
+     this.observerLedger = new ObserverLedger(this);
+@@ -10256,5 +10257,5 @@
+ 
+     if (isFeatured) {
+-      await this.ctx.exports.AdminSettings.getByName("").syncFeaturedBlueprint({
++      await this.ctx.exports.AdminSettings.jurisdiction("eu").getByName("").syncFeaturedBlueprint({
+         id: record.id,
+         metadata: record.metadata,
+@@ -10288,5 +10289,5 @@
+     // Delete from User DO.
+     let owner = this.users.get(this.users.idFromString(this.ownerId));
+-    await this.ctx.exports.AdminSettings.getByName("").deleteFeaturedBlueprint(record.id);
++    await this.ctx.exports.AdminSettings.jurisdiction("eu").getByName("").deleteFeaturedBlueprint(record.id);
+     await owner.deleteBlueprint(record.id);
+ 
+@@ -12219,4 +12220,5 @@
+ 
+   constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
++    requireEuObject(ctx);
+     super(ctx, env);
+     this.impl = new OverseerImpl(ctx, env);
+@@ -12240,4 +12242,5 @@
+    */
+   async alarm(info?: AlarmInvocationInfo) {
++    requireEuObject(this.ctx);
+     await this.impl.runAlarmTasks(info?.retryCount);
+   }
+@@ -12838,5 +12841,5 @@
+     super(ctx, env);
+ 
+-    let ns = ctx.exports.OverseerDurableObject;
++    let ns = ctx.exports.OverseerDurableObject.jurisdiction("eu");
+     let stub: DurableObjectStub<OverseerDurableObject> =
+         ns.get(ns.idFromString(ctx.props.overseerId));
+@@ -12881,5 +12884,5 @@
+   startHook(): Promise<
+       {callback: NativeRpcStub<RpcTarget>, approvalQueue: NativeRpcStub<ApprovalQueue>}> {
+-    let ns = this.ctx.exports.OverseerDurableObject;
++    let ns = this.ctx.exports.OverseerDurableObject.jurisdiction("eu");
+     let overseer: DurableObjectStub<OverseerDurableObject> =
+         ns.get(ns.idFromString(this.ctx.props.overseerId));
+@@ -12915,5 +12918,5 @@
+     super(ctx, env);
+ 
+-    let ns = ctx.exports.OverseerDurableObject;
++    let ns = ctx.exports.OverseerDurableObject.jurisdiction("eu");
+     let stub: DurableObjectStub<OverseerDurableObject> =
+         ns.get(ns.idFromString(ctx.props.overseerId));
+@@ -12952,5 +12955,5 @@
+ export class GadgetTailLoopback extends WorkerEntrypoint<Cloudflare.Env, GadgetTailLoopbackProps> {
+   async #deliver(logs: ConsoleLogEvent[]) {
+-    let ns = this.ctx.exports.OverseerDurableObject;
++    let ns = this.ctx.exports.OverseerDurableObject.jurisdiction("eu");
+     let stub: DurableObjectStub<OverseerDurableObject> =
+         ns.get(ns.idFromString(this.ctx.props.overseerId));
+@@ -13058,5 +13061,5 @@
+     event = JSON.parse(JSON.stringify(event));
+ 
+-    let ns = this.ctx.exports.OverseerDurableObject;
++    let ns = this.ctx.exports.OverseerDurableObject.jurisdiction("eu");
+     let stub: DurableObjectStub<OverseerDurableObject> =
+         ns.get(ns.idFromString(this.ctx.props.overseerId));
+--- a/src/server.ts
++++ b/src/server.ts
+@@ -381,6 +381,6 @@
+ 
+     this.#userId = userId;
+-    this.overseers = this.ctx.exports.OverseerDurableObject;
+-    this.users = this.ctx.exports.UserDurableObject;
++    this.overseers = this.ctx.exports.OverseerDurableObject.jurisdiction("eu");
++    this.users = this.ctx.exports.UserDurableObject.jurisdiction("eu");
+   }
+ 
+@@ -436,5 +436,5 @@
+   async searchUsers(query: string, excludeIds: string[]): Promise<UserDirectoryRecord[]> {
+     if (!(await this.#userSearchEnabled())) return [];
+-    return retryOnDoReset(() => this.ctx.exports.UserDirectoryDurableObject.getByName("")
++    return retryOnDoReset(() => this.ctx.exports.UserDirectoryDurableObject.jurisdiction("eu").getByName("")
+         .searchUsers(query, [this.#userId.name!, ...excludeIds]));
+   }
+@@ -1032,5 +1032,5 @@
+       private via: AdminVia) {
+     super();
+-    this.users = this.ctx.exports.UserDurableObject;
++    this.users = this.ctx.exports.UserDurableObject.jurisdiction("eu");
+   }
+ 
+@@ -1069,6 +1069,6 @@
+     // redeems through the `attempt` capability.
+     const { secret, hash } = await newSecretToken();
+-    const pendingId = this.ctx.exports.PendingLogin.idFromName(hash);
+-    const pending = this.ctx.exports.PendingLogin.get(pendingId);
++    const pendingId = this.ctx.exports.PendingLogin.jurisdiction("eu").idFromName(hash);
++    const pending = this.ctx.exports.PendingLogin.jurisdiction("eu").get(pendingId);
+     // Mark the attempt as started before the gatekeeper can deliver to it, so receive() answers null
+     // while it is still running instead of reporting it expired.
+@@ -1094,6 +1094,6 @@
+     const nonceHash = await hashPresentedSecret(nonce);
+     if (nonceHash === undefined) throw new Error(EXPIRED_MESSAGE);
+-    const id = this.ctx.exports.PendingLogin.idFromName(nonceHash);
+-    await this.ctx.exports.PendingLogin.get(id).confirm(ticket);
++    const id = this.ctx.exports.PendingLogin.jurisdiction("eu").idFromName(nonceHash);
++    await this.ctx.exports.PendingLogin.jurisdiction("eu").get(id).confirm(ticket);
+   }
+ 
+@@ -1232,5 +1232,5 @@
+         (routerTag !== routerTagReport?.tag ||
+             now - routerTagReport.at >= ROUTER_TAG_REPORT_INTERVAL_MS)) {
+-      let recorded = ctx.exports.AdminSettings.getByName("").recordRouterTag(routerTag)
++      let recorded = ctx.exports.AdminSettings.jurisdiction("eu").getByName("").recordRouterTag(routerTag)
+           .catch((err: unknown) => {
+             if (routerTagReport === report) routerTagReport = undefined;
+@@ -1282,14 +1282,14 @@
+           });
+         }
+-        expectedUserDoId = ctx.exports.UserDurableObject.idFromName(payload.email).toString();
++        expectedUserDoId = ctx.exports.UserDurableObject.jurisdiction("eu").idFromName(payload.email).toString();
+       }
+       return deviceSessionCallback(req, async (userDoId, state, ticket) => {
+         let id: DurableObjectId;
+         try {
+-          id = ctx.exports.UserDurableObject.idFromString(userDoId);
++          id = ctx.exports.UserDurableObject.jurisdiction("eu").idFromString(userDoId);
+         } catch {
+           return null;
+         }
+-        return await ctx.exports.UserDurableObject.get(id).consumeDeviceSessionHandoff(state, ticket);
++        return await ctx.exports.UserDurableObject.jurisdiction("eu").get(id).consumeDeviceSessionHandoff(state, ticket);
+       }, expectedUserDoId);
+     }
+@@ -1302,5 +1302,5 @@
+       if (!bundledBlueprintInstallStarted) {
+         bundledBlueprintInstallStarted = true;
+-        ctx.waitUntil(ctx.exports.AdminSettings.getByName("").ensureBundledBlueprintsInstalled()
++        ctx.waitUntil(ctx.exports.AdminSettings.jurisdiction("eu").getByName("").ensureBundledBlueprintsInstalled()
+             .then((complete: boolean) => {
+               // A partial install resolves rather than throwing, and nothing else will call the DO
+--- a/src/storage-schema/admin-settings-storage.ts
++++ b/src/storage-schema/admin-settings-storage.ts
+@@ -194,5 +194,5 @@
+   disabledResourceTypeIds: {},
+   disabledGatekeepers: [],
+-  ambientGatekeeperModes: {},
++  ambientGatekeeperModes: { scheduler: "disabled", websearch: "disabled" },
+   restrictedWebFetchHosts: [],
+   restrictedWebFetchApprovals: false,
+--- a/src/user-directory.ts
++++ b/src/user-directory.ts
+@@ -1,2 +1,3 @@
++import { requireEuObject } from "./require-eu-object.js";
+ import {
+   MAX_DIRECTORY_TEXT_LENGTH, type AdminUserRecord, type AdminWorkspacePage,
+@@ -113,4 +114,5 @@
+ export class UserDirectoryDurableObject extends DurableObject<Cloudflare.Env> {
+   constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
++    requireEuObject(ctx);
+     super(ctx, env);
+     ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS users (
+--- a/src/user.ts
++++ b/src/user.ts
+@@ -1,2 +1,3 @@
++import { requireEuObject } from "./require-eu-object.js";
+ import * as __cw from "capnweb-validate/internal/core";
+ const __capnweb_validate_GatekeeperUserSelectionExchangeImpl_server = {
+@@ -347,4 +348,5 @@
+ 
+   constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
++    requireEuObject(ctx);
+     super(ctx, env);
+ 
+@@ -387,5 +389,5 @@
+       },
+     });
+-    this.adminSettings = this.ctx.exports.AdminSettings;
++    this.adminSettings = this.ctx.exports.AdminSettings.jurisdiction("eu");
+ 
+     this.vendors = buildGatekeeperVendorMap(env);
+@@ -422,5 +424,5 @@
+       ...reportLogin && { lastLogin: new Date(now) },
+     };
+-    this.ctx.exports.UserDirectoryDurableObject.getByName("")
++    this.ctx.exports.UserDirectoryDurableObject.jurisdiction("eu").getByName("")
+         .syncUser({ id: profile.id, name: profile.name }, rev, activity)
+         .then(() => {
+@@ -1365,5 +1367,5 @@
+       env: () => this.env,
+       storage: this.storage,
+-      audits: this.ctx.exports.AdminAuditDurableObject,
++      audits: this.ctx.exports.AdminAuditDurableObject.jurisdiction("eu"),
+       // The stub is dropped here, so the view never holds one.
+       connectedAccounts: () => Array.from(
+@@ -1862,5 +1864,5 @@
+ 
+     let ownerId = this.ctx.id.toString();
+-    let overseers = this.ctx.exports.OverseerDurableObject;
++    let overseers = this.ctx.exports.OverseerDurableObject.jurisdiction("eu");
+     let results = await Promise.allSettled(targets.map(id =>
+         overseers.get(overseers.idFromString(id)).getOutputsForOwnerBackfill(ownerId)));
+@@ -2431,7 +2433,7 @@
+     let app = await this.#uiAccountRecord(appAccountId);
+     if (!app) throw new Error("No such app.");
+-    let selectedId = this.ctx.exports.UserDurableObject.idFromName(selectedUserId);
++    let selectedId = this.ctx.exports.UserDurableObject.jurisdiction("eu").idFromName(selectedUserId);
+     if (this.ctx.id.equals(selectedId)) return null;
+-    let selectedProfile = await this.ctx.exports.UserDurableObject.get(selectedId).whoamiIfExists();
++    let selectedProfile = await this.ctx.exports.UserDurableObject.jurisdiction("eu").get(selectedId).whoamiIfExists();
+     if (!selectedProfile) return null;
+     let profile = { displayName: selectedProfile.name };
+@@ -2470,5 +2472,5 @@
+     let app = await this.#uiAccountRecord(appAccountId);
+     if (!app || app.vendorId !== record.vendorId) throw new Error("No such app.");
+-    return this.ctx.exports.UserDurableObject.getByName(record.selectedUserId)
++    return this.ctx.exports.UserDurableObject.jurisdiction("eu").getByName(record.selectedUserId)
+         .selectableGatekeeperUsers(record.vendorId);
+   }
+@@ -3015,4 +3017,5 @@
+    */
+   async alarm(): Promise<void> {
++    requireEuObject(this.ctx);
+     // A stalled workspace/push service must not prevent unrelated auth expiry cleanup.
+     let deliveries = Promise.allSettled([this.#deliverNotifications(), this.#flushBadge()]);
+@@ -3210,6 +3213,6 @@
+     implements GatekeeperConnectCallback {
+   #getUserStub() {
+-    let userId = this.ctx.exports.UserDurableObject.idFromString(this.ctx.props.userId);
+-    return this.ctx.exports.UserDurableObject.get(userId);
++    let userId = this.ctx.exports.UserDurableObject.jurisdiction("eu").idFromString(this.ctx.props.userId);
++    return this.ctx.exports.UserDurableObject.jurisdiction("eu").get(userId);
+   }
+ 
+@@ -3259,5 +3262,5 @@
+   redeem(ticket: string): Promise<RedeemedGatekeeperUserSelection[]> {
+     let { selectorUserId, appAccountId } = this.ctx.props;
+-    let users = this.ctx.exports.UserDurableObject;
++    let users = this.ctx.exports.UserDurableObject.jurisdiction("eu");
+     return users.get(users.idFromString(selectorUserId))
+         .redeemGatekeeperUserSelection(appAccountId, ticket);

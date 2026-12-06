@@ -639,6 +639,20 @@ test("uses the named blueprint bucket's jurisdiction and refuses an unnamed rest
   assert.throws(() => validateConfig(config), /requires a named blueprintContentBucket/);
 });
 
+test("EU object builds patch only the reviewed private Workers after their normal validation", async () => {
+  const config = variant(c => { c.resources.durableObjectJurisdiction = "eu"; });
+  const bases = await baseConfigs();
+  const generated = generateConfigs(config, bases, catalog);
+  for (const key of ["workshop", "context", "scheduler"] as const) {
+    assert.equal(generated[key].main, bases[key].main!.replace("/validate/", "/eu-objects/"));
+    assert.equal(generated[key].build!.command, `${bases[key].build!.command} && node ../../../scripts/prepare-eu-objects.mjs`);
+  }
+  assert.equal(generated.router.main, bases.router.main);
+  assert.equal(generated.websearch.main, bases.websearch.main);
+  assert.equal(generateConfigs(validConfig, bases, catalog).workshop.main, bases.workshop.main);
+  assert.throws(() => validateConfig(variant(c => { c.resources.durableObjectJurisdiction = "europe"; })), /must be eu/);
+});
+
 test("generates binding-only storage for automatic provisioning", async () => {
   const config = variant((c) => {
     c.context.kvNamespaceId = null;

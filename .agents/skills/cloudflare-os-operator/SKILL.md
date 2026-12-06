@@ -240,6 +240,8 @@ Choose storage separately for all four bindings. `null` requests Wrangler automa
 
 For a restricted blueprint bucket, set `resources.blueprintContentJurisdiction` to its creation jurisdiction. Check the three KV namespace IDs independently against their creation jurisdictions. Resource names and R2 location hints are not evidence of a storage restriction.
 
+For this fork's EU root Durable Objects, check `resources.durableObjectJurisdiction: "eu"` and review `scripts/eu-objects/` for the pinned revision. Changing jurisdiction changes identity; do not switch an existing installation without a migration or explicit clean-cutover decision. Verify a new workspace and an actual one-time Scheduler delivery with the runtime jurisdiction guards in place before offering Scheduled Tasks.
+
 Context Artifacts is separate from those KV/R2 resources. Enabling it creates the namespace implicitly with the first repository. Disabling it later stops repository refresh and token management but does not delete repositories or cached Context content. Treat repository write tokens as credentials and record the namespace in the deployment inventory.
 
 After first production provisioning, inventory the actual resource identities. Consider pinning explicit IDs/names when reproducible binding is required. Treat Worker renames as migration work because they can create new service identities, provision empty resources, or orphan old mappings.

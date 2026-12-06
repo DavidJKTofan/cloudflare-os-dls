@@ -21,24 +21,31 @@
 
 ### Disclaimer
 
-THIS SOFTWARE IS PROVIDED BY CLOUDFLARE "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES,
+THIS SOFTWARE IS PROVIDED "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES,
 INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
-A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL CLOUDFLARE BE LIABLE FOR ANY DIRECT,
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE AUTHORS OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT,
 INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
 LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR
 BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT,
 STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE
 USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+For the upstream Cloudflare software, see the [upstream disclaimer](docs/upstream-disclaimer.md) and [license](LICENSE).
+
 ## Before you deploy: EU data localization
 
-This fork targets EU processing for incoming web requests and EU storage for blueprint files and KV data. The [Data Localization Suite](https://developers.cloudflare.com/data-localization/) does not give the whole workspace a single region.
+This deployment uses **EU Regional Services for ingress, EU durable storage for KV and R2, and EU-restricted Durable Objects for workspace and Scheduler state**. These controls do not place every Worker, model or external service in the EU.
 
-- **Incoming requests:** Protect the router’s proxied custom hostname with Access and configure [Regional Services](https://developers.cloudflare.com/data-localization/how-to/workers/) for the EU on that hostname. Keep `workers.dev` and preview URLs disabled. If TLS private keys must also stay in-region, configure [Geo Key Manager](https://developers.cloudflare.com/ssl/edge-certificates/geokey-manager/setup/) with an eligible certificate.
+- **Incoming requests:** Protect the router’s proxied custom hostname with Access and configure [Regional Services](https://developers.cloudflare.com/data-localization/how-to/workers/) for the EU on that hostname. Keep `workers.dev` and preview URLs disabled.
+- **TLS private keys:** For EU-only key distribution, upload a custom certificate covering the router hostname and configure [Geo Key Manager](https://developers.cloudflare.com/ssl/edge-certificates/geokey-manager/setup/). This demo does not configure Geo Key Manager.
 - **KV and R2 storage:** Create the blueprint, avatar, and Context [KV namespaces](https://developers.cloudflare.com/kv/reference/data-location/) with jurisdiction `eu` and put their IDs in `deployment.jsonc`. Create the [R2 bucket](https://developers.cloudflare.com/r2/reference/data-location/#using-jurisdictions-from-workers) with jurisdiction `eu`, then set both `resources.blueprintContentBucket` and `resources.blueprintContentJurisdiction`. A location hint is not a restriction; KV’s jurisdiction covers durable storage, not cached copies.
-- **Workspace data:** Chat and workspace state use [Durable Objects](https://developers.cloudflare.com/durable-objects/reference/data-location/). EU residency for that data requires creating workspace IDs in an EU jurisdiction. The stock Workshop does not do this.
+- **Workspace data:** Set `resources.durableObjectJurisdiction` to `"eu"` **before first use**. This fork uses [EU subnamespaces](https://developers.cloudflare.com/durable-objects/reference/data-location/) for workspace, user, directory, admin, audit, pending-login, Context Library and Scheduler storage objects. It checks `ctx.id.jurisdiction` inside each object. Switching an existing deployment changes object IDs; it does not move or delete previous data. See the [cutover notes](docs/customization.md#storage).
 - **Logs:** Configure the account’s [Customer Metadata Boundary](https://developers.cloudflare.com/data-localization/metadata-boundary/) for EU storage of covered logs. For this setup, use an AI Gateway with stored logs and caching off. Check Workers logs, [Logpush](https://developers.cloudflare.com/ai-gateway/observability/logging/logpush/), and OpenTelemetry destinations separately.
-- **AI and connected services:** The router’s region does not guarantee where private Workers, Browser Run, or external services run. Regional Services cannot restrict shared [Workers AI inference](https://developers.cloudflare.com/data-localization/compatibility/#developer-platform) to the EU. Check each service before sending it data that must stay in-region.
+- **Private calls:** Native Worker-to-Worker RPC is not covered by hostname Regional Services. [Service-bound Workers](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/) normally run on the same server, but placement can differ. There is no DLS guarantee that both run in the same data center.
+- **Scheduled Tasks:** CFOS uses [Durable Object alarms](https://developers.cloudflare.com/durable-objects/api/alarms/), not Workers Cron Triggers. In the EU profile the Scheduler driver runs in an EU object and its alarm rejects any other jurisdiction. Before enabling Scheduler, test a one-shot delivery to an EU workspace. A model call, external service or other Worker invoked by the callback still needs its own regional assessment.
+- **AI and connected services:** Regional Services cannot restrict shared [Workers AI inference](https://developers.cloudflare.com/data-localization/compatibility/#developer-platform) to the EU. Check Browser Run and external connectors separately before sending them data that must stay in-region.
+
+**Verified in the test deployment:** A new workspace and a private Context collection reopened with the EU checks active. A one-shot Scheduler alarm completed and its Gadget stored a receipt with the same schedule ID. Scheduled Tasks is enabled on the tested instance; Web Search remains disabled. This verifies the object and alarm paths, not the location of arbitrary callback destinations.
 
 ## Quick start
 
@@ -133,7 +140,7 @@ Backend error reporting is disabled in this fork's EU configuration. If enabled,
 - If Context Artifacts is enabled, create a Git-backed collection and confirm its repository can be populated and refreshed.
 - If the Custom Gatekeeper is enabled, ask for deployment information and confirm its read appears as an observation.
 - If the Error Reporter and Workers Logs are enabled, verify that `error_report` events appear in its [Workers Logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/).
-- Ask an agent to schedule something a few minutes out, and confirm it runs — that exercises the Scheduler Gatekeeper end to end.
+- Fresh EU object state starts with **Scheduled Tasks** and **Web Search** disabled. For an operator-only test, make Scheduler optional, connect it and register one one-shot callback that writes a local receipt. Enable its hook in **Connections**. Verify **Finished** and reopen the Gadget to read the matching receipt before enabling Scheduled Tasks for users. On an existing installation, review active schedules separately.
 - If Web Search is enabled, ask an agent to search for something recent. Searches use `aiGateway.name` when it is in this account, otherwise the account's `default` gateway, and need AI Gateway credits or a Ceramic key. See [Workers and routing](docs/customization.md#workers-and-routing).
 - For Workers with logging enabled, verify that logs reach the intended destination.
 

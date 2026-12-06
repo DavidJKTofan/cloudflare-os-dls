@@ -153,6 +153,12 @@ Wrangler creates resources with the Worker name as a prefix and reconnects them 
 
 For a jurisdictional R2 bucket, set `resources.blueprintContentJurisdiction` (`eu`, `us`, or `fedramp`) alongside `blueprintContentBucket`. The account check and the Worker binding both use that jurisdiction. For KV, create each namespace with its required jurisdiction and bind its ID; the ID alone does not establish the restriction.
 
+`resources.durableObjectJurisdiction: "eu"` selects EU subnamespaces for the six Workshop root classes, the three Context Library storage classes, and Scheduler’s `ScheduleDriver`. The production build applies reviewed [EU changes](../scripts/eu-objects/) to a separate copy of the pin’s validated modules. It refuses an unreviewed pin. The ordinary upstream development build does not apply the overlay.
+
+Set this before first use. An EU lookup of a named object selects a different ID from an unrestricted lookup of the same name. On an existing installation, inventory workspace, user, admin, audit, Context and schedule data; migrate the needed state or explicitly choose an isolated fresh start. Changing or removing the setting later can strand data in either direction. It does not move or delete old objects. Re-check admin settings after a fresh start.
+
+**Verify Scheduler on an operator-only instance.** Start with `pnpm cf-os api get-admin-api set-gatekeeper-mode scheduler optional`, then `pnpm cf-os api provision-ambient-account scheduler`. In a new workspace, register a one-time `runAt` callback that writes its `scheduleId`, `runId`, `scheduledTime`, and `actualTime` into a test Gadget. Enable that hook in **Connections**. Read `pnpm cf-os api get-gatekeeper-app scheduler ui list`: the same schedule should reach `completed`. Reopen the Gadget and check its stored receipt. The EU build checks the platform ID inside `ScheduleDriver.alarm()` before dispatch, so an ingress colo or wall-clock timestamp alone is not the proof. On success, `pnpm cf-os api get-admin-api set-gatekeeper-mode scheduler enabled` enables the feature; on failure, leave it disabled. This test does not certify the location of optional services a different callback might call.
+
 `context.sharingDomain` is not storage but a data-isolation boundary: Context collections are visible only within it. `null` scopes them to the deployment's public origin, which is what the hosted deploy does. Changing the boundary hides existing collections even with the right KV bound, so pin it to a literal string when a hostname change must not move it:
 
 ```jsonc
