@@ -36,10 +36,12 @@ For the upstream Cloudflare software, see the [upstream disclaimer](docs/upstrea
 
 This deployment uses **EU Regional Services for ingress, EU durable storage for KV and R2, and EU-restricted Durable Objects for workspace and Scheduler state**. These controls do not place every Worker, model or external service in the EU.
 
+[`deployment.jsonc`](deployment.jsonc) configures the app. Set the hostname’s Regional Services policy, certificate key restrictions, account log boundary, and AI Gateway logging and caching separately in Cloudflare. Selecting a custom domain or gateway in the file does not enable those controls.
+
 - **Incoming requests:** Protect the router’s proxied custom hostname with Access and configure [Regional Services](https://developers.cloudflare.com/data-localization/how-to/workers/) for the EU on that hostname. Keep `workers.dev` and preview URLs disabled.
 - **TLS private keys:** For EU-only key distribution, upload a custom certificate covering the router hostname and configure [Geo Key Manager](https://developers.cloudflare.com/ssl/edge-certificates/geokey-manager/setup/). This demo does not configure Geo Key Manager.
 - **KV and R2 storage:** Create the blueprint, avatar, and Context [KV namespaces](https://developers.cloudflare.com/kv/reference/data-location/) with jurisdiction `eu` and put their IDs in `deployment.jsonc`. Create the [R2 bucket](https://developers.cloudflare.com/r2/reference/data-location/#using-jurisdictions-from-workers) with jurisdiction `eu`, then set both `resources.blueprintContentBucket` and `resources.blueprintContentJurisdiction`. A location hint is not a restriction; KV’s jurisdiction covers durable storage, not cached copies.
-- **Workspace data:** Set `resources.durableObjectJurisdiction` to `"eu"` **before first use**. This fork uses [EU subnamespaces](https://developers.cloudflare.com/durable-objects/reference/data-location/) for workspace, user, directory, admin, audit, pending-login, Context Library and Scheduler storage objects. It checks `ctx.id.jurisdiction` inside each object. Switching an existing deployment changes object IDs; it does not move or delete previous data. See the [cutover notes](docs/customization.md#storage).
+- **Workspace data:** Set `resources.durableObjectJurisdiction` to `"eu"` **before first use**. This fork uses [EU subnamespaces](https://developers.cloudflare.com/durable-objects/reference/data-location/) for workspace, user, directory, admin, audit, pending-login, Context Library and Scheduler storage objects. Its [runtime check](scripts/eu-objects/require-eu-object.ts) rejects missing or non-EU jurisdictions. Object IDs can still be logged outside the EU for billing and debugging. Switching jurisdictions does not move or delete previous data; see the [cutover notes](docs/customization.md#storage).
 - **Logs:** Configure the account’s [Customer Metadata Boundary](https://developers.cloudflare.com/data-localization/metadata-boundary/) for EU storage of covered logs. For this setup, use an AI Gateway with stored logs and caching off. Check Workers logs, [Logpush](https://developers.cloudflare.com/ai-gateway/observability/logging/logpush/), and OpenTelemetry destinations separately.
 - **Private calls:** Native Worker-to-Worker RPC is not covered by hostname Regional Services. [Service-bound Workers](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/) normally run on the same server, but placement can differ. There is no DLS guarantee that both run in the same data center.
 - **Scheduled Tasks:** CFOS uses [Durable Object alarms](https://developers.cloudflare.com/durable-objects/api/alarms/), not Workers Cron Triggers. In the EU profile the Scheduler driver runs in an EU object and its alarm rejects any other jurisdiction. Before enabling Scheduler, test a one-shot delivery to an EU workspace. A model call, external service or other Worker invoked by the callback still needs its own regional assessment.
@@ -56,11 +58,11 @@ git submodule update --init --recursive
 pnpm install
 ```
 
-Set your own account, hostname, Access settings, and storage bindings in [`deployment.jsonc`](deployment.jsonc). Run `pnpm cf-os check` while signed in and confirm the dry-run shows the intended KV IDs and an EU R2 binding before [deploying](#3-validate-and-deploy).
+Set your own account, hostname, Access settings, and storage bindings in [`deployment.jsonc`](deployment.jsonc). Run `pnpm cf-os check` while signed in. Its [KV check](packages/cf-os/src/core/verify-account.ts) checks IDs, not jurisdictions. In the target account, run `cf kv namespaces get <namespace-id>` for each of the three IDs and `cf r2 buckets get <bucket-name> --cf-r2-jurisdiction eu` for the bucket. Confirm each returns `jurisdiction: eu` and the dry-run shows an EU R2 binding before [deploying](#3-validate-and-deploy).
 
 ## Overview
 
-This repository adds deployment controls around a pinned [Cloudflare OS](https://github.com/cloudflare/cloudflare-os) release without modifying the upstream source.
+This fork's [EU build step](scripts/prepare-eu-objects.mjs) applies the [Durable Object changes](scripts/eu-objects/) to a copy of the pinned [Cloudflare OS](https://github.com/cloudflare/cloudflare-os) sources. The upstream checkout and its ordinary local development server do not include those changes. When updating the core pin, review the patches and repeat the deployed workspace and alarm tests.
 
 | Control | What you own |
 | --- | --- |
